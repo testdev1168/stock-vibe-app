@@ -1,0 +1,384 @@
+"""
+mistral_service.py - Mistral AI 실제 API 연동 서비스 모듈 (2단계)
+
+역할:
+  - Mistral API를 호출하여 종목 분석, 뉴스 요약, 추천 근거 생성
+  - 구조화 JSON 응답 유도
+  - API 키가 없거나 호출 실패 시 목업 데이터로 폴백
+
+사용법:
+  1. .env 파일에 MISTRAL_API_KEY="your-key" 설정
+  2. 이 모듈의 함수들이 자동으로 실제 API 호출
+"""
+
+import json
+import re
+from typing import Optional
+
+import requests
+
+from config import MISTRAL_API_KEY, MISTRAL_MODEL, is_api_key_configured
+from services import mock_data
+
+API_URL = "https://api.mistral.ai/v1/chat/completions"
+
+
+def _call_mistral(prompt: str, system: str = "") -> str:
+    """
+    Mistral Chat Completions API를 직접 호출합니다.
+    반환: AI 응답 텍스트
+    """
+    messages = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+
+    resp = requests.post(
+        API_URL,
+        headers={
+            "Authorization": f"Bearer {MISTRAL_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": MISTRAL_MODEL,
+            "messages": messages,
+        },
+        timeout=30,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    return data["choices"][0]["message"]["content"]
+
+
+def _parse_json_response(text: str) -> dict:
+    """AI 응답에서 JSON 부분 추출 및 파싱"""
+    text = text.strip()
+    if text.startswith("```"):
+        lines = text.split("\n")
+        text = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:])
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        text = text[start:end + 1]
+    return json.loads(text)
+
+
+def translate_to_korean(texts: list) -> list:
+    """
+    영어 텍스트 리스트를 Mistral AI로 한국어로 번역합니다.
+    API 키 없거나 실패 시 원문 그대로 반환.
+    """
+    if not texts:
+        return texts
+    if not is_api_key_configured():
+        return texts
+
+    try:
+        joined = "\n".join([f"{i+1}. {t}" for i, t in enumerate(texts)])
+        prompt = f"""다음 영어 뉴스 제목/요약을 자연스러운 한국어로 번역하세요.
+각 항목 번호를 유지한 채 번역문만 반환하세요. (설명 없이, 오직 한국어 번역문만)
+
+{joined}
+"""
+        result_text = _call_mistral(prompt, system="당신은 전문 번역가입니다. 영어를 오직 한국어로만 번역합니다. 다른 언어 절대 금지.")
+        lines = [l.strip() for l in result_text.split("\n") if l.strip()]
+        translated = []
+        for line in lines:
+            line = re.sub(r'^\d+\.\s*', '', line)
+            translated.append(line)
+        if len(translated) >= len(texts):
+            return translated[:len(texts)]
+        return texts
+    except Exception:
+        return texts
+
+
+def analyze_stock(symbol: str, name: str, market_data: Optional[dict] = None,
+                  news_items: Optional[list] = None) -> dict:
+    """
+    종목 진입 판단 분석을 Mistral AI로 수행합니다.
+    
+    실제 구현:
+      - 시세/재무 데이터 + 최근 뉴스를 컨텍스트로 전달
+      - JSON 형식 응답 요청
+    
+    API 키 없으면 목업 반환.
+    """
+    if not is_api_key_configured():
+        return mock_data.get_stock_analysis(symbol, name)
+
+    try:
+        # 컨텍스트 구성 (시세 + 재무제표 핵심 + 뉴스)
+        context_parts = [f"종목: {name} ({symbol})"]
+        if market_data:
+            info = market_data.get("info", {})
+            context_parts.append(
+                f"기본지표: 현재가={info.get('current_price')}, 등락={info.get('change_pct')}%, "
+                f"PER={info.get('pe_ratio')}, ROE={info.get('roe')}, 부채비율={info.get('debt_to_equity')}, "
+                f"시총={info.get('market_cap')}, 섹터={info.get('sector')}"
+            )
+            ph = market_data.get("price_history")
+            if ph:
+                context_parts.append(
+                    f"시세: 최근종가={ph.get('latest_close')}, MA20={ph.get('latest_ma20')}, "
+                    f"MA200={ph.get('latest_ma200')}, 데이터={ph.get('data_points')}일"
+                )
+            # 재무제표 핵심 추출 (분기 손익계산서에서 매출/영업이익/순이익)
+            fin = market_data.get("financials")
+            if fin:
+                fin_summary = _summarize_financials(fin)
+                if fin_summary:
+                    context_parts.append(f"재무제표 분석: {fin_summary}")
+        if news_items:
+            news_text = "\n".join([f"- {n.get('title', '')}" for n in news_items[:10]])
+            context_parts.append(f"최근 뉴스 ({len(news_items)}건):\n{news_text}")
+
+        prompt = f"""당신은 한국의 주식 투자 전문가입니다. 다음 종목의 시세, 재무제표(매출/영업이익/순이익/부채), 최근 뉴스를 종합 분석하여 진입 판단을 반드시 한국어 JSON 형식으로만 반환하세요.
+중요: 모든 텍스트 값은 오직 한국어, 숫자, 기본기호만 사용. 다른 언어 절대 금지.
+
+{chr(10).join(context_parts)}
+
+재무제표 분석 시 중점 판단: 최근 4분기 매출/영업이익/순이익 추이(성장성), 부채비율/현금흐름(안정성), PER/ROE(밸류에이션)
+
+반환 형식 (반드시 이 JSON 구조, 모든 값 한국어로만):
+{{
+  "signal": "분할 매수 유리 / 관망 / 신중 접근 중 하나",
+  "confidence": 0-100 사이 숫자,
+  "reasons": ["근거1", "근거2", "근거3"],
+  "risks": ["리스크1", "리스크2"],
+  "strategy": "분할 접근 전략을 한국어 1-2문장으로 설명"
+}}
+"""
+
+        result_text = _call_mistral(prompt, system="당신은 한국어로만 응답하는 한국 증시 전문가입니다. JSON 형식 외 어떤 말도 하지 마세요. 태국어, 일본어 등 다른 언어 절대 금지.")
+        result = _parse_json_response(result_text)
+        result = _sanitize_korean_text(result)
+        result["symbol"] = symbol
+        result["name"] = name
+        result["signal_color"] = {"분할 매수 유리": "green", "관망": "yellow", "신중 접근": "red"}.get(result.get("signal", ""), "gray")
+        from datetime import datetime
+        result["fetched_at"] = datetime.now().isoformat()
+        return result
+
+    except Exception:
+        # 실패 시 목업 폴백
+        return mock_data.get_stock_analysis(symbol, name)
+
+
+def _sanitize_korean_text(data):
+    """AI 응답에서 한국어/영문/숫자/기본기호 외 문자 제거 (태국어 등 비정상 문자 필터)"""
+    import re
+    def clean(s):
+        if not isinstance(s, str):
+            return s
+        return re.sub(r'[^가-힣a-zA-Z0-9\s.,()%:;/+\-~₩원]', '', s)
+    if isinstance(data, dict):
+        return {k: _sanitize_korean_text(v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_sanitize_korean_text(v) for v in data]
+    return clean(data)
+
+
+def _summarize_financials(financials: dict) -> str:
+    """
+    재무제표 데이터에서 핵심 지표를 텍스트로 요약.
+    구조: {지표명: {날짜: 값}} (orient='index')
+    """
+    parts = []
+
+    def _fmt(v):
+        """큰 숫자를 조/억 단위로 포맷"""
+        if v is None:
+            return "N/A"
+        av = abs(v)
+        if av >= 1e12:
+            return f"{v/1e12:.2f}조"
+        elif av >= 1e8:
+            return f"{v/1e8:.1f}억"
+        return f"{v:,.0f}"
+
+    def _get_series(data: dict, keywords: list, max_items: int = 4) -> list:
+        """키워드에 맞는 지표의 최근 값들 추출"""
+        for key in data:
+            if any(kw.lower() in str(key).lower() for kw in keywords):
+                series = data[key]
+                if isinstance(series, dict):
+                    vals = list(series.values())[:max_items]
+                    return [v for v in vals if v is not None]
+        return []
+
+    q = financials.get("quarterly", {})
+    if q:
+        revs = _get_series(q, ["Total Revenue", "Operating Revenue"])
+        if revs:
+            parts.append(f"분기 매출 추이: {', '.join(_fmt(v) for v in revs)}")
+        ops = _get_series(q, ["Total Operating Income", "Operating Income", "EBIT"])
+        if ops:
+            parts.append(f"분기 영업이익 추이: {', '.join(_fmt(v) for v in ops)}")
+        nets = _get_series(q, ["Net Income From Continuing", "Net Income Common", "Diluted NI"])
+        if nets:
+            parts.append(f"분기 순이익 추이: {', '.join(_fmt(v) for v in nets)}")
+
+    qb = financials.get("quarterly_balance", {})
+    if qb:
+        debts = _get_series(qb, ["Total Debt", "Long Term Debt"], max_items=2)
+        eqs = _get_series(qb, ["Stockholders Equity", "Total Equity"], max_items=2)
+        if debts and eqs:
+            ratio = debts[0] / eqs[0] * 100 if eqs[0] else 0
+            parts.append(f"최근 부채 {_fmt(debts[0])}, 자본 {_fmt(eqs[0])}, 부채비율 {ratio:.1f}%")
+
+    qc = financials.get("quarterly_cashflow", {})
+    if qc:
+        ocf = _get_series(qc, ["Operating Cash Flow", "Cash Flow From Continuing Operating"], max_items=2)
+        if ocf:
+            parts.append(f"영업현금흐름: {', '.join(_fmt(v) for v in ocf)}")
+
+    return " | ".join(parts) if parts else ""
+
+
+def summarize_news(news_items: list) -> dict:
+    """
+    뉴스 리스트를 Mistral AI로 요약합니다.
+    """
+    if not is_api_key_configured() or not news_items:
+        from services import news_service
+        return news_service.get_briefing()
+
+    try:
+        news_text = "\n".join([f"- {n.get('title', '')}: {n.get('summary', '')[:100]}" for n in news_items[:10]])
+        prompt = f"""다음 뉴스들을 3줄 이내로 핵심만 요약하세요:
+
+{news_text}
+
+JSON 형식으로 반환:
+{{"summary": "요약 내용", "sentiment": "긍정적/부정적/중립적", "key_topics": ["토픽1", "토픽2"]}}
+"""
+        result_text = _call_mistral(prompt)
+        return _parse_json_response(result_text)
+    except Exception:
+        from services import news_service
+        return news_service.get_briefing()
+
+
+def get_recommendation_rationale(stocks: list, market: str) -> str:
+    """
+    추천 종목 리스트에 대한 선정 근거를 AI가 생성합니다.
+    """
+    if not is_api_key_configured():
+        if market == "domestic":
+            return "국내: 재무제표(ROE, PER) 확인 후 수급 집중 구간인 반도체·2차전지 중심 선정"
+        return "해외: AI 반도체·빅테크中心, 실적 모멘텀 확인 종목 선정"
+
+    try:
+        stock_text = "\n".join([f"- {s.get('name', '')} ({s.get('symbol', '')}): ROE {s.get('roe', 'N/A')}, PER {s.get('per', 'N/A')}" for s in stocks[:5]])
+        prompt = f"다음 {market} 종목들을 왜 추천하는지 2문장으로 한국어로 설명하세요:\n{stock_text}"
+        return _sanitize_korean_text(_call_mistral(prompt, system="한국어로만 답하세요.")).strip()
+    except Exception:
+        return "AI 분석 실패 - 기본 근거 사용"
+
+
+# ── 섹터 전망 분석 ────────────────────────────────────
+
+SECTOR_KEYWORDS = {
+    "반도체": ["반도체", "삼성전자", "SK하이닉스", "HBM", "파운드리"],
+    "2차전지": ["2차전지", "배터리", "LG에너지솔루션", "에코프로", "양극재"],
+    "바이오/제약": ["바이오", "제약", "임상", "신약", "셀트리온"],
+    "AI/테크": ["AI", "인공지능", "챗GPT", "네이버", "카카오", "클라우드"],
+    "금융": ["은행", "금융", "금리", "한국은행", "대출"],
+    "조선/방산": ["조선", "방산", "한화", "HD현대중공업", "방위산업"],
+    "자동차/로봇": ["자동차", "현대차", "기아", "로봇", "자율주행"],
+    "해외증시": ["나스닥", "S&P500", "연준", "FOMC", "미국증시", "엔비디아"],
+}
+
+
+def analyze_sector_outlook(sector_news: dict) -> dict:
+    """
+    섹터별 뉴스 모음을 Mistral AI가 분석하여 전망을 정리합니다.
+    
+    입력: {"반도체": [{"title": ..., "summary": ...}, ...], "2차전지": [...], ...}
+    출력: {
+        "sectors": [
+            {"name": "반도체", "outlook": "긍정적/부정적/중립적", "score": 0-100,
+             "summary": "2-3문장 요약", "key_points": ["포인트1", "포인트2"], "news_count": 5}
+        ],
+        "overall": "전체 시장 전망 요약",
+        "hot_sector": "가장 전망 좋은 섹터",
+        "cold_sector": "가장 전망 나쁜 섹터",
+    }
+    """
+    if not is_api_key_configured():
+        return _fallback_sector_outlook(sector_news)
+
+    try:
+        # 섹터별 뉴스 텍스트 구성 (전체 건수 사용 - AI가 많이 볼수록 정확)
+        parts = []
+        for sector, news_list in sector_news.items():
+            if not news_list:
+                continue
+            # 섹터당 최대 25건까지 모두 포함
+            news_text = "\n".join([f"  - {n.get('title', '')}" for n in news_list[:25]])
+            parts.append(f"[{sector}] ({len(news_list)}건)\n{news_text}")
+
+        all_news = "\n\n".join(parts)
+
+        prompt = f"""당신은 증권사 리서치 애널리스트입니다. 아래는 오늘 수집된 섹터별 뉴스입니다.
+각 섹터의 단기 전망을 분석하여 JSON으로 반환하세요.
+
+{all_news}
+
+반환 형식 (반드시 이 JSON 구조):
+{{
+  "sectors": [
+    {{
+      "name": "섹터명",
+      "outlook": "긍정적/중립적/부정적 중 하나",
+      "score": 0-100 (긍정적일수록 높음),
+      "summary": "이 섹터 전망을 2-3문장으로 요약",
+      "key_points": ["핵심 포인트1", "핵심 포인트2"]
+    }}
+  ],
+  "overall": "오늘 전체 증시 전망 2문장 요약",
+  "hot_sector": "가장 전망 좋은 섹터명",
+  "cold_sector": "가장 주의할 섹터명"
+}}
+"""
+        result_text = _call_mistral(prompt, system="당신은 한국 증시 전문 애널리스트입니다. JSON 형식, 한국어로만 응답하세요.")
+        result = _parse_json_response(result_text)
+        result = _sanitize_korean_text(result)
+
+        # news_count 추가
+        for s in result.get("sectors", []):
+            s["news_count"] = len(sector_news.get(s["name"], []))
+
+        from datetime import datetime
+        result["fetched_at"] = datetime.now().isoformat()
+        return result
+
+    except Exception:
+        return _fallback_sector_outlook(sector_news)
+
+
+def _fallback_sector_outlook(sector_news: dict) -> dict:
+    """AI 실패 시 뉴스 개수 기반 단순 폴백"""
+    from datetime import datetime
+    sectors = []
+    for name, news_list in sector_news.items():
+        count = len(news_list)
+        score = min(50 + count * 5, 90) if count > 0 else 30
+        outlook = "긍정적" if score >= 65 else "중립적" if score >= 40 else "부정적"
+        sectors.append({
+            "name": name,
+            "outlook": outlook,
+            "score": score,
+            "summary": f"관련 뉴스 {count}건 수집됨",
+            "key_points": [n.get("title", "")[:50] for n in news_list[:2]],
+            "news_count": count,
+        })
+    sectors.sort(key=lambda x: x["score"], reverse=True)
+    return {
+        "sectors": sectors,
+        "overall": "AI 분석 비활성화 - 뉴스 건수 기반 단순 추정",
+        "hot_sector": sectors[0]["name"] if sectors else "",
+        "cold_sector": sectors[-1]["name"] if sectors else "",
+        "fetched_at": datetime.now().isoformat(),
+    }
