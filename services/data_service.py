@@ -14,6 +14,14 @@ data_service.py - 실제 데이터 수집 서비스 모듈 (2단계)
 
 from services import mock_data, market_data, news_service, mistral_service
 from services.cache_service import get_or_fetch, set_cached
+from services.buffett_principles import (
+    evaluate_buffett_principles,
+    get_overall_buffett_score,
+    rank_stocks_by_buffett,
+    generate_buffett_recommendation_reason,
+    get_buffett_top10_summary,
+    calculate_buffett_entry_prices,
+)
 
 
 # ── 시황 및 뉴스 브리핑 ──────────────────────────────
@@ -93,6 +101,13 @@ def _fetch_analysis_real(symbol: str, name: str) -> dict:
     )
 
     # 실제 데이터 표시용 요약
+    # 버핏식 분할 진입 가격대 계산
+    analysis["buffett_entry_prices"] = calculate_buffett_entry_prices(stock_info)
+    # 재무 추이 (연간)
+    try:
+        analysis["financial_trends"] = market_data.get_financial_trends(symbol, market)
+    except Exception:
+        analysis["financial_trends"] = None
     analysis["real_data"] = {
         "current_price": stock_info.get("current_price"),
         "change_pct": stock_info.get("change_pct"),
@@ -153,7 +168,7 @@ DOMESTIC_SECTORS = {
         ("105560", "KB금융"), ("055550", "신한지주"), ("086790", "하나금융지주"), ("316140", "우리금융지주"),
     ],
     "조선/방산": [
-        ("009540", "HD한국조선해양"), ("042660", "한화에어로스페이스"), ("012450", "한화시스템"), ("047810", "HD현대중공업"),
+        ("009540", "HD한국조선해양"), ("012450", "한화에어로스페이스"), ("042660", "한화오션"), ("329180", "현대로템"),
     ],
     "자동차/부품": [
         ("005380", "현대차"), ("000270", "기아"), ("012330", "현대모비스"), ("003670", "포스코퓨처엠"),
@@ -312,5 +327,134 @@ def fetch_sector_analysis(force_refresh: bool = False) -> tuple[dict, bool]:
             return _fetch_sector_analysis_real()
         except Exception:
             return {"sectors": [], "overall": "분석 실패", "fetched_at": __import__("datetime").datetime.now().isoformat()}
+
+    return get_or_fetch(key, _fetch)
+
+
+# ── 버핏 TOP 10 추천 ──────────────────────────────────
+
+def _fetch_buffett_top10_real() -> dict:
+    """
+    버핏 6대원칙 기준으로 전체 종목 풀을 평가하여 TOP 10 추천 생성.
+    - 국내/해외 전체 종목의 재무데이터 수집
+    - 버핏 6대원칙 평가 (evaluate_buffett_principles)
+    - 필터링 (ROE 10%↑, 부채비율 150%↓, 종합 50점↑)
+    - 상위 10개 선정 + 각 종목 추천 이유 생성
+    """
+    from datetime import datetime
+
+    # 전체 종목 풀 수집 (국내 + 해외)
+    all_stocks = []
+    for market, sectors_map in [("domestic", DOMESTIC_SECTORS), ("overseas", OVERSEAS_SECTORS)]:
+        for sector_name, watch in sectors_map.items():
+            for symbol, kr_name in watch:
+                all_stocks.append({
+                    "symbol": symbol,
+                    "name": kr_name,
+                    "market": market,
+                    "sector": sector_name,
+                })
+
+    # 각 종목 평가 (실제 데이터 수집 - 실패 시 is_real=False로 기록)
+    stocks_with_eval = []
+    failed_stocks = []
+    for stock in all_stocks:
+        try:
+            info = market_data.get_stock_info(stock["symbol"], stock["market"])
+            # 가격 데이터 검증: None이거나 0이면 실패로 간주
+            if not info.get("current_price") or info.get("current_price", 0) <= 0:
+                raise ValueError(f"가격 데이터 없음: {stock['symbol']}")
+
+            financials = None
+            try:
+                financials = market_data.get_financials(stock["symbol"], stock["market"])
+            except Exception:
+                pass
+
+            buffett_eval = evaluate_buffett_principles(info, financials)
+            overall = get_overall_buffett_score(buffett_eval)
+
+            stocks_with_eval.append({
+                "symbol": stock["symbol"],
+                "name": stock["name"],
+                "market": stock["market"],
+                "sector": stock["sector"],
+                "stock_info": info,
+                "buffett_eval": buffett_eval,
+                "overall": overall,
+                "is_real": True,
+            })
+        except Exception as e:
+            failed_stocks.append({
+                "symbol": stock["symbol"],
+                "name": stock["name"],
+                "market": stock["market"],
+                "sector": stock["sector"],
+                "error": str(e)[:100],
+                "is_real": False,
+            })
+            continue
+
+    # 버핏 기준 필터링 + 정렬 + 상위 10개 (실제 데이터만)
+    top10 = rank_stocks_by_buffett(stocks_with_eval)
+
+    # 각 종목에 추천 이유 + 순위 추가
+    for rank, item in enumerate(top10, 1):
+        item["rank"] = rank
+        item["reason"] = generate_buffett_recommendation_reason(
+            item["stock_info"], item["buffett_eval"], item["overall"], rank
+        )
+        info = item["stock_info"]
+        item["display"] = {
+            "price": info.get("current_price"),
+            "change_pct": info.get("change_pct"),
+            "pe_ratio": info.get("pe_ratio"),
+            "roe": info.get("roe"),
+            "debt_to_equity": info.get("debt_to_equity"),
+            "market_cap": info.get("market_cap"),
+        }
+
+    summary = get_buffett_top10_summary(top10)
+
+    return {
+        "fetched_at": datetime.now().isoformat(),
+        "top10": top10,
+        "failed": failed_stocks,  # 데이터 수집 실패 종목 (X 표시용)
+        "summary": summary,
+        "total_evaluated": len(stocks_with_eval),
+        "total_failed": len(failed_stocks),
+        "is_mock": False,
+        "criteria": {
+            "min_roe_pct": 10.0,
+            "max_debt_to_equity": 150.0,
+            "min_overall_score": 50.0,
+            "principles_count": 6,
+        },
+    }
+
+
+def fetch_buffett_top10(force_refresh: bool = False) -> tuple[dict, bool]:
+    """
+    버핏 6대원칙 기반 TOP 10 추천 데이터를 가져옵니다.
+    실패 시 목업 폴백.
+    반환: (데이터, 캐시 사용 여부)
+    """
+    key = "buffett_top10"
+    if force_refresh:
+        try:
+            data = _fetch_buffett_top10_real()
+        except Exception:
+            data = mock_data.get_buffett_top10()
+            data["is_mock"] = True
+        set_cached(key, data)
+        return data, False
+
+    def _fetch():
+        try:
+            return _fetch_buffett_top10_real()
+        except Exception:
+            data = mock_data.get_buffett_top10()
+            data["is_mock"] = True
+            return data
 
     return get_or_fetch(key, _fetch)

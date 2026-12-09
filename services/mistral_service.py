@@ -19,13 +19,19 @@ import requests
 
 from config import MISTRAL_API_KEY, MISTRAL_MODEL, is_api_key_configured
 from services import mock_data
+from services.buffett_principles import (
+    BUFFETT_AI_SYSTEM_CONTEXT,
+    get_buffett_prompt_section,
+    evaluate_buffett_principles,
+    get_overall_buffett_score,
+)
 
 API_URL = "https://api.mistral.ai/v1/chat/completions"
 
 
-def _call_mistral(prompt: str, system: str = "") -> str:
+def _call_mistral(prompt: str, system: str = "", max_retries: int = 2) -> str:
     """
-    Mistral Chat Completions API를 직접 호출합니다.
+    Mistral Chat Completions API를 직접 호출합니다. (재시도 포함)
     반환: AI 응답 텍스트
     """
     messages = []
@@ -33,21 +39,30 @@ def _call_mistral(prompt: str, system: str = "") -> str:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
 
-    resp = requests.post(
-        API_URL,
-        headers={
-            "Authorization": f"Bearer {MISTRAL_API_KEY}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": MISTRAL_MODEL,
-            "messages": messages,
-        },
-        timeout=30,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    return data["choices"][0]["message"]["content"]
+    last_err = None
+    for attempt in range(max_retries + 1):
+        try:
+            resp = requests.post(
+                API_URL,
+                headers={
+                    "Authorization": f"Bearer {MISTRAL_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": MISTRAL_MODEL,
+                    "messages": messages,
+                },
+                timeout=60,  # 30초 -> 60초로 연장
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            last_err = e
+            if attempt < max_retries:
+                import time
+                time.sleep(2 * (attempt + 1))  # 재시도 전 대기
+    raise last_err
 
 
 def _parse_json_response(text: str) -> dict:
@@ -133,12 +148,18 @@ def analyze_stock(symbol: str, name: str, market_data: Optional[dict] = None,
             news_text = "\n".join([f"- {n.get('title', '')}" for n in news_items[:10]])
             context_parts.append(f"최근 뉴스 ({len(news_items)}건):\n{news_text}")
 
-        prompt = f"""당신은 한국의 주식 투자 전문가입니다. 다음 종목의 시세, 재무제표(매출/영업이익/순이익/부채), 최근 뉴스를 종합 분석하여 진입 판단을 반드시 한국어 JSON 형식으로만 반환하세요.
+        prompt = f"""당신은 워렌 버핏의 투자 철학을 따르는 한국 증시 투자 전문가입니다. 다음 종목의 시세, 재무제표(매출/영업이익/순이익/부채), 최근 뉴스를 종합 분석하여 진입 판단을 반드시 한국어 JSON 형식으로만 반환하세요.
 중요: 모든 텍스트 값은 오직 한국어, 숫자, 기본기호만 사용. 다른 언어 절대 금지.
 
 {chr(10).join(context_parts)}
 
-재무제표 분석 시 중점 판단: 최근 4분기 매출/영업이익/순이익 추이(성장성), 부채비율/현금흐름(안정성), PER/ROE(밸류에이션)
+{get_buffett_prompt_section()}
+
+재무제표 분석 시 중점 판단:
+- 장기 성장성: 최근 4분기/연간 매출·영업이익·순이익 추이 (10년 관점의収익성)
+- 경제적 해자: ROE 지속성,営業마진 안정성, 브랜드/진입장벽 관련 뉴스
+- 재무 건전성: 부채비율 50% 이하 여부, 이자보상배율, 잉여현금흐름
+- 역발상 관점: 현재 시장 심리와 주가 위치 (52주 고저 대비)
 
 반환 형식 (반드시 이 JSON 구조, 모든 값 한국어로만):
 {{
@@ -146,16 +167,30 @@ def analyze_stock(symbol: str, name: str, market_data: Optional[dict] = None,
   "confidence": 0-100 사이 숫자,
   "reasons": ["근거1", "근거2", "근거3"],
   "risks": ["리스크1", "리스크2"],
-  "strategy": "분할 접근 전략을 한국어 1-2문장으로 설명"
+  "strategy": "분할 접근 전략을 한국어 1-2문장으로 설명 (장기 보유 관점 포함)",
+  "buffett_view": "워렌 버핏의 입장에서 이 종목에 대해 어떻게 생각하는지 3-4문장으로 서술. 해자, 장기収益성, 재무건전성, 적정가격 관점에서 버핏이라면 매수/관망/피할 것인지 구체적으로 minste",
+  "buffett_score": {{
+    "long_term_value": 0-100,
+    "economic_moat": 0-100,
+    "financial_soundness": 0-100,
+    "contrarian": 0-100,
+    "comment": "버핏 원칙 종합 코멘트 1-2문장"
+  }}
 }}
 """
 
-        result_text = _call_mistral(prompt, system="당신은 한국어로만 응답하는 한국 증시 전문가입니다. JSON 형식 외 어떤 말도 하지 마세요. 태국어, 일본어 등 다른 언어 절대 금지.")
+        result_text = _call_mistral(prompt, system=BUFFETT_AI_SYSTEM_CONTEXT + " JSON 형식 외 어떤 말도 하지 마세요. 태국어, 일본어 등 다른 언어 절대 금지.")
         result = _parse_json_response(result_text)
         result = _sanitize_korean_text(result)
         result["symbol"] = symbol
         result["name"] = name
         result["signal_color"] = {"분할 매수 유리": "green", "관망": "yellow", "신중 접근": "red"}.get(result.get("signal", ""), "gray")
+        # 데이터 기반 버핏 원칙 평가 추가 (AI 응답과 병합)
+        if market_data:
+            info = market_data.get("info", {})
+            fin = market_data.get("financials")
+            buffett_eval = evaluate_buffett_principles(info, fin)
+            result["buffett_evaluation"] = get_overall_buffett_score(buffett_eval)
         from datetime import datetime
         result["fetched_at"] = datetime.now().isoformat()
         return result
@@ -263,18 +298,22 @@ JSON 형식으로 반환:
 def get_recommendation_rationale(stocks: list, market: str) -> str:
     """
     추천 종목 리스트에 대한 선정 근거를 AI가 생성합니다.
+    버핏의 4대 원칙(장기 가치, 경제적 해자, 재무 건전성, 역발상)을 반영합니다.
     """
     if not is_api_key_configured():
         if market == "domestic":
-            return "국내: 재무제표(ROE, PER) 확인 후 수급 집중 구간인 반도체·2차전지 중심 선정"
-        return "해외: AI 반도체·빅테크中心, 실적 모멘텀 확인 종목 선정"
+            return "국내: 재무 건전성(낮은 부채비율, 높은 ROE)과 경제적 해자가 확인된 반도체·2차전지 중심 선정. 장기 보유 관점의 우량주 위주."
+        return "해외: AI 반도체·빅테크 중심, 경제적 해자(브랜드·네트워크 효과)가 확실한 기업 위주로 선정."
 
     try:
         stock_text = "\n".join([f"- {s.get('name', '')} ({s.get('symbol', '')}): ROE {s.get('roe', 'N/A')}, PER {s.get('per', 'N/A')}" for s in stocks[:5]])
-        prompt = f"다음 {market} 종목들을 왜 추천하는지 2문장으로 한국어로 설명하세요:\n{stock_text}"
-        return _sanitize_korean_text(_call_mistral(prompt, system="한국어로만 답하세요.")).strip()
+        prompt = f"""다음 {market} 종목들을 워렌 버핏의 투자 원칙에 따라 왜 추천하는지 2문장으로 한국어로 설명하세요.
+장기 가치 투자, 경제적 해자(경쟁우위), 재무 건전성(부채/현금흐름), 역발상 관점 중 해당하는 Принципы을 언급하세요.
+
+{stock_text}"""
+        return _sanitize_korean_text(_call_mistral(prompt, system="당신은 워렌 버핏의 투자 철학을 따르는 한국어 investering 전문가입니다. 한국어로만 답하세요.")).strip()
     except Exception:
-        return "AI 분석 실패 - 기본 근거 사용"
+        return "AI 분석 실패 - 버핏 원칙 기반 기본 근거 사용"
 
 
 # ── 섹터 전망 분석 ────────────────────────────────────
@@ -382,3 +421,49 @@ def _fallback_sector_outlook(sector_news: dict) -> dict:
         "cold_sector": sectors[-1]["name"] if sectors else "",
         "fetched_at": datetime.now().isoformat(),
     }
+
+
+# ── AI 주간 리포트 (6번 기능) ─────────────────────────
+
+def generate_weekly_buffett_report(market_briefing: dict, sector_analysis: dict, top10_summary: dict = None) -> str:
+    """이번 주 시장을 버핏 관점에서 AI가 자동 리포트 생성"""
+    if not is_api_key_configured():
+        return ("📝 AI 리포트 비활성화 (API 키 없음). "
+                "이번 주 시장은 해자優良 종목 중심의 장기 투자 관점을 유지하세요. "
+                "공포 구간에서 분할 매수 준비를 권장합니다.")
+
+    try:
+        # 시황 요약 텍스트 구성
+        indices = market_briefing.get("indices", [])
+        index_text = ", ".join([f"{i.get('name', '')} {i.get('change_pct', 0):+.2f}%" for i in indices[:6]])
+
+        overseas = market_briefing.get("overseas", [])[:3]
+        news_text = "\n".join([f"- {n.get('headline', '')[:80]}" for n in overseas])
+
+        sectors = sector_analysis.get("sectors", [])[:5]
+        sector_text = "\n".join([f"- {s.get('name', '')}: {s.get('outlook', '')} ({s.get('score', 0)}점)" for s in sectors])
+
+        hot = sector_analysis.get("hot_sector", "")
+        overall = sector_analysis.get("overall", "")
+
+        prompt = f"""당신은 워렌 버핏의 투자 철학을 따르는 수석 애널리스트입니다. 이번 주 시장을 버핏 관점에서 5-7문장으로総평해주세요.
+
+[이번 주 지수 동향]
+{index_text}
+
+[주요 해외 뉴스]
+{news_text}
+
+[섹터 전망]
+{sector_text}
+
+유망 섹터: {hot}
+종합 전망: {overall}
+
+버핏 6대원칙(장기가치/해자/재무건전성/역발상/이해범위/가격가치)을 기준으로 이번 주 시장을 평가하고,
+투자자가 이번 주에 취해야 할 태도를 조언해주세요. '공포에 매수' 등 버핏 특유의 표현을 사용해도 좋습니다.
+한국어로만 작성하세요.
+"""
+        return _sanitize_korean_text(_call_mistral(prompt, system=BUFFETT_AI_SYSTEM_CONTEXT)).strip()
+    except Exception as e:
+        return f"리포트 생성 실패: {str(e)[:100]}"

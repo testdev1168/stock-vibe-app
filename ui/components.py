@@ -224,6 +224,85 @@ def render_entry_panel(analysis: dict) -> None:
     if strategy:
         st.success(f"💡 분할 접근: {strategy}")
 
+    # ── 버핏이라면? (서술적 의견) ─────────────────────
+    buffett_view = analysis.get("buffett_view", "")
+    if buffett_view:
+        st.markdown(
+            '<div class="metric-card" style="border-left:4px solid #2563eb;background:#181825;">'
+            '<div style="font-weight:700;color:#89b4fa;margin-bottom:6px;">💭 버핏이라면 어떻게 할까?</div>'
+            f'<div style="color:#cdd6f4;font-size:14px;line-height:1.6;">{buffett_view}</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+    # ── 버핏식 분할 진입 가격대 ─────────────────────
+    entry_prices = analysis.get("buffett_entry_prices")
+    if entry_prices and "error" not in entry_prices:
+        render_buffett_entry_prices(entry_prices)
+
+    # ── 재무 추이 차트 ─────────────────────────────
+    trends = analysis.get("financial_trends")
+    if trends and trends.get("years"):
+        with st.expander("📈 재무 추이 차트 (연간)", expanded=False):
+            render_financial_trends(trends)
+
+    # ── 버핏 6대원칙 평가 패널 ─────────────────────
+    buffett = analysis.get("buffett_evaluation")
+    if buffett:
+        render_buffett_principles_panel(buffett)
+
+
+def render_buffett_principles_panel(buffett_eval: dict) -> None:
+    """워렌 버핏 4대 투자원칙 평가 결과를 카드 형태로 렌더링"""
+    overall_score = buffett_eval.get("overall_score", 0)
+    grade = buffett_eval.get("grade", "-")
+    principles = buffett_eval.get("principles", {})
+
+    grade_color = {"A": "#16a34a", "B": "#2563eb", "C": "#ca8a04", "D": "#ea580c", "F": "#dc2626"}.get(grade, "#6b7280")
+
+    st.markdown(
+        f'<div class="section-header">🏛️ 버핏 4대 투자원칙 평가 &nbsp; '
+        f'<span style="background:{grade_color};color:#fff;padding:2px 10px;border-radius:12px;font-size:14px;">종합 {grade}등급 ({overall_score}점)</span></div>',
+        unsafe_allow_html=True,
+    )
+
+    # 6대 원칙 카드 (2x3 그리드)
+    principle_meta = [
+        ("long_term_value", "⏳ 장기 가치 투자", "10년 이상 유효한 비즈니스 모델과 내재가치 중심"),
+        ("economic_moat", "🏰 경제적 해자", "경쟁사가 침범하기 어려운 구조적 우위"),
+        ("financial_soundness", "🛡️ 재무 건전성", "낮은 부채, 풍부한 현금흐름, 안정적 수익"),
+        ("contrarian", "🦁 역발상 투자", "공포에 매수, 탐욕에 매도"),
+        ("circle_of_competence", "🧠 이해 가능한 범위", "자신이 이해하는 비즈니스에만 투자"),
+        ("price_vs_value", "💰 가격과 가치", "적정 가격에서만 매수, 안전마진 중시"),
+    ]
+
+    for i in range(0, 6, 2):
+        cols = st.columns(2)
+        for j in range(2):
+            key, title, desc = principle_meta[i + j]
+            p = principles.get(key, {})
+            score = p.get("score", 0)
+            status = p.get("status", "-")
+            comment = p.get("comment", "")
+            status_color = {"우수": "#16a34a", "양호": "#2563eb", "주의": "#ca8a04", "위험": "#dc2626"}.get(status, "#6b7280")
+            bar_color = "#16a34a" if score >= 75 else "#2563eb" if score >= 55 else "#ca8a04" if score >= 35 else "#dc2626"
+
+            with cols[j]:
+                st.markdown(
+                    f'<div class="metric-card" style="border-left:4px solid {bar_color};">'
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;">'
+                    f'<span style="font-weight:700;color:#cdd6f4;">{title}</span>'
+                    f'<span style="background:{status_color};color:#fff;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">{status} {score}점</span>'
+                    f'</div>'
+                    f'<div style="color:#6c7086;font-size:11px;margin:4px 0;">{desc}</div>'
+                    f'<div style="background:#313244;border-radius:4px;height:6px;margin:6px 0;overflow:hidden;">'
+                    f'<div style="background:{bar_color};height:100%;width:{min(score,100)}%;"></div>'
+                    f'</div>'
+                    f'<div style="color:#a6adc8;font-size:12px;">{comment}</div>'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+
 
 # ── 뉴스 브리핑 ──────────────────────────────────────
 
@@ -312,7 +391,7 @@ def render_recommendation_list(recommendations: dict, sector_outlook: dict = Non
             "현재가": f"{s['price']:,}" if s.get("price") else "N/A",
             "등락률": f"{s['change_pct']:+.2f}%" if s.get("change_pct") is not None else "N/A",
         } for s in stocks]
-        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.dataframe(rows, width="stretch", hide_index=True)
         return
 
     # 섹터 카드 (유망 섹터는 상단에 + 강조)
@@ -489,3 +568,342 @@ def render_watchlist_sidebar(watchlist: list) -> str:
         return ""
     options = [f"{w.get('name', '')} ({w.get('symbol', '')})" for w in watchlist]
     return st.sidebar.selectbox("종목 선택", options)
+
+
+# ── 버핏 TOP 10 추천 패널 ─────────────────────────────
+
+BUFFETT_GRADE_COLORS = {"A": "#16a34a", "B": "#2563eb", "C": "#ca8a04", "D": "#ea580c", "F": "#dc2626"}
+PRINCIPLE_ICONS = {
+    "long_term_value": "⏳", "economic_moat": "🏰", "financial_soundness": "🛡️",
+    "contrarian": "🦁", "circle_of_competence": "🧠", "price_vs_value": "💰",
+}
+
+
+def render_buffett_top10(data: dict) -> None:
+    """버핏 6대원칙 기반 TOP 10 추천 패널 렌더링"""
+    top10 = data.get("top10", [])
+    failed = data.get("failed", [])
+    summary = data.get("summary", {})
+    criteria = data.get("criteria", {})
+    total = data.get("total_evaluated", 0)
+    total_failed = data.get("total_failed", 0)
+
+    # 헤더 + 요약
+    avg_grade = summary.get("avg_grade", "-")
+    avg_score = summary.get("avg_score", 0)
+    grade_color = BUFFETT_GRADE_COLORS.get(avg_grade, "#6b7280")
+
+    st.markdown(
+        f'<div class="section-header">🏆 버핏 추천 TOP 10 &nbsp; '
+        f'<span style="background:{grade_color};color:#fff;padding:2px 10px;border-radius:12px;font-size:14px;">'
+        f'평균 {avg_grade}등급 ({avg_score}점)</span></div>',
+        unsafe_allow_html=True,
+    )
+
+    # 선정 기준 안내
+    with st.expander("📋 선정 기준 (버핏 6대원칙 기반)", expanded=False):
+        st.caption(f"• 평가 대상: 총 {total}개 종목 (국내+해외 전체)")
+        st.caption(f"• 필터: ROE {criteria.get('min_roe_pct', 10)}% 이상, 부채비율 {criteria.get('max_debt_to_equity', 150)}% 이하, 종합 {criteria.get('min_overall_score', 50)}점 이상")
+        st.caption(f"•評価: 버핏 6대원칙 (장기가치/해자/재무건전성/역발상/이해범위/가격가치) 각 0-100점")
+        st.caption(f"• 정렬: 종합 점수 내림차순 상위 10개")
+
+    if not top10:
+        st.warning("버핏 기준에 부합하는 종목이 없습니다. 기준을 완화해보세요.")
+        return
+
+    # ── 섹터별 경쟁 비교 (5번 기능) ──────────────────
+    if top10:
+        sector_groups = {}
+        for item in top10:
+            sec = item.get("sector", "기타")
+            sector_groups.setdefault(sec, []).append(item)
+        if len(sector_groups) > 1:
+            with st.expander("⚔️ 섹터별 버핏 점수 비교", expanded=False):
+                for sec_name, stocks in sector_groups.items():
+                    if len(stocks) >= 2:
+                        render_sector_comparison(sec_name, stocks)
+
+    # 실패 종목 X 표시
+    if failed:
+        with st.expander(f"❌ 데이터 수집 실패 {len(failed)}개 종목 (X 표시)", expanded=False):
+            for f in failed:
+                st.caption(f"❌ {f.get('name', '')} ({f.get('symbol', '')}) - {f.get('error', '데이터 없음')[:60]}")
+
+    # TOP 10 카드 리스트
+    for item in top10:
+        rank = item.get("rank", 0)
+        name = item.get("name", "")
+        symbol = item.get("symbol", "")
+        market = "🇰🇷" if item.get("market") == "domestic" else "🌍"
+        sector = item.get("sector", "")
+        reason = item.get("reason", "")
+        overall = item.get("overall", {})
+        grade = overall.get("grade", "-")
+        score = overall.get("overall_score", 0)
+        gc = BUFFETT_GRADE_COLORS.get(grade, "#6b7280")
+
+        disp = item.get("display", {})
+        price = disp.get("price")
+        price_str = f"{price:,.0f}" if price else "N/A"
+        change = disp.get("change_pct")
+        change_str = f"{change:+.2f}%" if change is not None else "N/A"
+        change_color = "#16a34a" if (change is not None and change >= 0) else "#dc2626"
+        pe = disp.get("pe_ratio")
+        pe_str = f"{pe:.1f}" if pe else "N/A"
+        roe = disp.get("roe")
+        roe_str = f"{roe*100:.1f}%" if roe and roe < 1 else (f"{roe:.1f}%" if roe else "N/A")
+
+        # 6대원則 미니 점수
+        principles = item.get("buffett_eval", {}).get("principles", {})
+        principle_bars = ""
+        for pkey, picon in PRINCIPLE_ICONS.items():
+            p = principles.get(pkey, {})
+            pscore = p.get("score", 0)
+            pcolor = "#16a34a" if pscore >= 75 else "#2563eb" if pscore >= 55 else "#ca8a04" if pscore >= 35 else "#dc2626"
+            principle_bars += (
+                f'<div style="display:inline-block;margin-right:6px;text-align:center;">'
+                f'<div style="font-size:10px;color:#6c7086;">{picon}</div>'
+                f'<div style="background:#313244;border-radius:3px;width:40px;height:5px;overflow:hidden;">'
+                f'<div style="background:{pcolor};height:100%;width:{min(pscore,100)}%;"></div></div>'
+                f'<div style="font-size:9px;color:#6c7086;">{pscore}</div></div>'
+            )
+
+        # 메ダル 표시 (1-3위)
+        medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(rank, f"#{rank}")
+
+        st.markdown(
+            f'<div class="metric-card" style="border-left:4px solid {gc};">'
+            f'<div style="display:flex;justify-content:space-between;align-items:flex-start;">'
+            f'<div>'
+            f'<span style="font-size:18px;font-weight:700;color:#cdd6f4;">{medal} {name}</span> '
+            f'<span style="color:#6c7086;font-size:12px;">{market} {symbol} · {sector}</span><br>'
+            f'<span style="color:#a6adc8;font-size:12px;">현재가 {price_str} '
+            f'<span style="color:{change_color};font-weight:600;">{change_str}</span> · '
+            f'PER {pe_str} · ROE {roe_str}</span>'
+            f'</div>'
+            f'<div style="text-align:right;">'
+            f'<span style="background:{gc};color:#fff;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700;">{grade} {score}점</span>'
+            f'</div>'
+            f'</div>'
+            f'<div style="margin:8px 0;">{principle_bars}</div>'
+            f'<div style="color:#cdd6f4;font-size:13px;background:#181825;padding:8px 12px;border-radius:6px;">💡 {reason}</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+
+# ── 버핏식 분할 진입 가격대 패널 ─────────────────────
+
+def render_buffett_entry_prices(entry_data: dict) -> None:
+    """버핏 스타일 3단계 분할 진입 가격대 표시"""
+    entries = entry_data.get("entries", [])
+    stop_loss = entry_data.get("stop_loss")
+    target = entry_data.get("target")
+    current = entry_data.get("current_price", 0)
+    position = entry_data.get("position_52", "")
+    refs = entry_data.get("reference_lines", {})
+
+    st.markdown(
+        f'<div class="section-header">💰 버핏식 분할 진입 가격대 &nbsp; '
+        f'<span style="font-size:12px;color:#6c7086;font-weight:400;">현재가 {current:,.0f}원 · 52주 위치: {position}</span></div>',
+        unsafe_allow_html=True,
+    )
+
+    cols = st.columns(3)
+    stage_colors = ["#2563eb", "#ca8a04", "#16a34a"]
+    stage_icons = ["1️⃣", "2️⃣", "3️⃣"]
+    for i, entry in enumerate(entries[:3]):
+        with cols[i]:
+            color = stage_colors[i]
+            diff = current - entry["price"]
+            diff_pct = (diff / current * 100) if current else 0
+            st.markdown(
+                f'<div class="metric-card" style="border-left:4px solid {color};text-align:center;">'
+                f'<div style="font-size:20px;">{stage_icons[i]}</div>'
+                f'<div style="font-size:13px;color:#6c7086;">{entry["stage"]} · 비중 {entry["weight"]}</div>'
+                f'<div style="font-size:22px;font-weight:700;color:#cdd6f4;margin:6px 0;">{entry["price"]:,.0f}원</div>'
+                f'<div style="font-size:12px;color:#dc2626;">▼ {diff:,.0f}원 ({diff_pct:.1f}%)</div>'
+                f'<div style="font-size:11px;color:#a6adc8;margin-top:4px;">{entry["desc"]}</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+    col_sl, col_tg = st.columns(2)
+    with col_sl:
+        if stop_loss:
+            st.markdown(
+                f'<div class="metric-card" style="border-left:4px solid #dc2626;text-align:center;">'
+                f'<div style="font-size:13px;color:#6c7086;">🛑 손절가</div>'
+                f'<div style="font-size:20px;font-weight:700;color:#dc2626;">{stop_loss:,.0f}원</div>'
+                f'<div style="font-size:11px;color:#a6adc8;">3차 진입가 -10%</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+    with col_tg:
+        if target:
+            upside = ((target - current) / current * 100) if current else 0
+            st.markdown(
+                f'<div class="metric-card" style="border-left:4px solid #16a34a;text-align:center;">'
+                f'<div style="font-size:13px;color:#6c7086;">🎯 목표가 (장기)</div>'
+                f'<div style="font-size:20px;font-weight:700;color:#16a34a;">{target:,.0f}원</div>'
+                f'<div style="font-size:11px;color:#16a34a;">▲ +{upside:.0f}%</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+    ref_parts = []
+    if refs.get("ma20"): ref_parts.append(f"MA20 {refs['ma20']:,.0f}")
+    if refs.get("ma200"): ref_parts.append(f"MA200 {refs['ma200']:,.0f}")
+    if refs.get("low_52"): ref_parts.append(f"52주저점 {refs['low_52']:,.0f}")
+    if refs.get("high_52"): ref_parts.append(f"52주고점 {refs['high_52']:,.0f}")
+    if ref_parts:
+        st.caption("📏 참조선: " + " | ".join(ref_parts))
+
+
+# ── 내 포트폴리오 패널 ─────────────────────────────
+
+GRADE_COLORS = {"A": "#16a34a", "B": "#2563eb", "C": "#ca8a04", "D": "#ea580c", "F": "#dc2626"}
+
+
+def render_portfolio_panel(portfolio_data: dict, on_add=None, on_remove=None) -> None:
+    """내 포트폴리오 패널: 보유종목 + 버핏 평가 + 알림 + 리밸런싱 제안"""
+    holdings = portfolio_data.get("holdings", [])
+    total_value = portfolio_data.get("total_value", 0)
+    score = portfolio_data.get("portfolio_buffett_score", 0)
+    grade = portfolio_data.get("portfolio_grade", "-")
+    alerts_count = portfolio_data.get("alerts_count", 0)
+    gc = GRADE_COLORS.get(grade, "#6b7280")
+
+    st.markdown(
+        f'<div class="section-header">📊 내 포트폴리오 &nbsp; '
+        f'<span style="background:{gc};color:#fff;padding:2px 10px;border-radius:12px;font-size:14px;">'
+        f'버핏 {grade}등급 ({score}점)</span> &nbsp; '
+        f'<span style="font-size:13px;color:#6c7086;">총 평가액 {total_value:,.0f}원</span>'
+        + (f' &nbsp; 🔔 알림 {alerts_count}건' if alerts_count > 0 else '')
+        + '</div>',
+        unsafe_allow_html=True,
+    )
+
+    # 알림 섹션 (우선 표시)
+    all_alerts = []
+    for h in holdings:
+        for a in h.get("alerts", []):
+            all_alerts.append((h["name"], a))
+    if all_alerts:
+        with st.expander(f"🔔 가격 알림 {len(all_alerts)}건 (진입가/손절가 도달)", expanded=True):
+            for name, a in all_alerts:
+                color = "#dc2626" if a["type"] == "stop_loss" else "#16a34a"
+                st.markdown(f'<span style="color:{color};font-weight:600;">●</span> **{name}**: {a["message"]}', unsafe_allow_html=True)
+
+    # 리밸런싱 제안
+    rebalance = portfolio_data.get("rebalance", [])
+    if rebalance:
+        with st.expander("⚖️ 버핏식 리밸런싱 제안", expanded=False):
+            for r in rebalance:
+                st.caption(f"• {r}")
+
+    if not holdings:
+        st.info("보유 종목이 없습니다. 아래에서 종목을 추가하세요.")
+        return
+
+    # 보유 종목 테이블
+    for h in holdings:
+        if "error" in h:
+            st.warning(f"❌ {h['name']} ({h['symbol']}): 데이터 수집 실패 - {h['error']}")
+            continue
+
+        overall = h.get("buffett_overall", {})
+        h_grade = overall.get("grade", "-")
+        h_score = overall.get("overall_score", 0)
+        h_gc = GRADE_COLORS.get(h_grade, "#6b7280")
+        pnl = h.get("pnl_pct", 0)
+        pnl_color = "#16a34a" if pnl >= 0 else "#dc2626"
+        weight = h.get("weight", 0)
+
+        # 진입가 대비 현재가 상태
+        ep = h.get("entry_prices", {})
+        entry_status = ""
+        if ep and "entries" in ep:
+            current = h.get("current_price", 0)
+            entries = ep["entries"]
+            reached = [e["stage"] for e in entries if current <= e["price"]]
+            if reached:
+                entry_status = f'🎯 {", ".join(reached)} 도달'
+            else:
+                next_entry = entries[0]
+                diff_pct = (next_entry["price"] - current) / current * 100 if current else 0
+                entry_status = f'다음 {next_entry["stage"]}: {next_entry["price"]:,.0f}원 ({diff_pct:+.1f}%)'
+
+        st.markdown(
+            f'<div class="metric-card" style="border-left:4px solid {h_gc};">'
+            f'<div style="display:flex;justify-content:space-between;align-items:center;">'
+            f'<div>'
+            f'<span style="font-size:15px;font-weight:700;color:#cdd6f4;">{h["name"]}</span> '
+            f'<span style="color:#6c7086;font-size:12px;">{h["symbol"]} · {h["quantity"]:,.0f}주</span><br>'
+            f'<span style="color:#a6adc8;font-size:12px;">'
+            f'평단 {h["avg_price"]:,.0f}원 → 현재 {h["current_price"]:,.0f}원 '
+            f'(<span style="color:{pnl_color};font-weight:600;">{pnl:+.1f}%</span>) · '
+            f'비중 {weight}% · 평가액 {h["value"]:,.0f}원</span><br>'
+            f'<span style="color:#89b4fa;font-size:11px;">{entry_status}</span>'
+            f'</div>'
+            f'<div style="text-align:right;">'
+            f'<span style="background:{h_gc};color:#fff;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700;">{h_grade} {h_score}점</span>'
+            f'</div>'
+            f'</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+
+# ── 재무 추이 차트 ───────────────────────────────────
+
+def render_financial_trends(trends: dict) -> None:
+    """연간 재무 추이 차트 (매출/영업이익/순이익 + ROE/부채비율)"""
+    years = trends.get("years", [])
+    if not years:
+        return
+
+    st.markdown('<div class="section-header">📈 재무 추이 (연간)</div>', unsafe_allow_html=True)
+
+    import pandas as pd
+    df = pd.DataFrame({
+        "연도": years,
+        "매출(억원)": trends.get("revenue", []),
+        "영업이익(억원)": trends.get("operating_income", []),
+        "순이익(억원)": trends.get("net_income", []),
+    })
+    df = df.set_index("연도")
+
+    tab1, tab2 = st.tabs(["📊 손익 추이", "📉 수익성/안정성"])
+    with tab1:
+        st.line_chart(df[["매출(억원)", "영업이익(억원)", "순이익(억원)"]])
+    with tab2:
+        df2 = pd.DataFrame({
+            "연도": years,
+            "ROE(%)": trends.get("roe", []),
+            "부채비율(%)": trends.get("debt_ratio", []),
+        }).set_index("연도")
+        st.line_chart(df2)
+        #簡易 해석
+        roe_vals = [v for v in trends.get("roe", []) if v is not None]
+        if roe_vals:
+            avg_roe = sum(roe_vals) / len(roe_vals)
+            st.caption(f"평균 ROE: {avg_roe:.1f}% {'(우량)' if avg_roe >= 15 else '(양호)' if avg_roe >= 10 else '(보통)'}")
+
+
+# ── 섹터 내 경쟁 비교 ─────────────────────────────────
+
+def render_sector_comparison(sector_name: str, stocks_eval: list) -> None:
+    """동일 섹터 내 종목들의 버핏 점수 비교 막대그래프"""
+    if not stocks_eval:
+        return
+    import pandas as pd
+    df = pd.DataFrame([
+        {"종목": s["name"], "버핏점수": s["overall"]["overall_score"], "등급": s["overall"]["grade"],
+         "ROE": s.get("display", {}).get("roe"), "PER": s.get("display", {}).get("pe_ratio")}
+        for s in stocks_eval
+    ])
+    df = df.sort_values("버핏점수", ascending=False)
+    st.markdown(f'<div class="section-header">⚔️ {sector_name} 섹터 내 버핏 점수 비교</div>', unsafe_allow_html=True)
+    st.bar_chart(df.set_index("종목")[["버핏점수"]])
+    st.dataframe(df, width="stretch", hide_index=True)

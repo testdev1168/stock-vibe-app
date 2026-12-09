@@ -59,11 +59,17 @@ def get_stock_info(symbol: str, market: str = "domestic") -> dict:
     info = ticker.info
 
     # 시세 히스토리에서 현재가 보정 (info에 없을 수 있음)
-    current_price = info.get("currentPrice") or info.get("regularMarketPrice")
-    if current_price is None:
-        hist = ticker.history(period="1d")
+    current_price = info.get("currentPrice") or info.get("regularMarketPrice") or info.get("previousClose")
+    hist = ticker.history(period="5d")
+    if current_price is None or current_price == 0:
         if not hist.empty:
             current_price = float(hist["Close"].iloc[-1])
+    # 전일 종가도 히스토리에서 보정
+    prev_close = info.get("previousClose")
+    if prev_close is None and not hist.empty and len(hist) > 1:
+        prev_close = float(hist["Close"].iloc[-2])
+    elif prev_close is None and not hist.empty:
+        prev_close = float(hist["Close"].iloc[-1])
 
     # 전일 종가 대비 등락률
     prev_close = info.get("previousClose")
@@ -242,3 +248,76 @@ def get_market_summary() -> dict:
         ],
         "domestic_indices": domestic,
     }
+
+
+# ── 재무 추이 (연간) ──────────────────────────────────
+
+def get_financial_trends(symbol: str, market: str = "domestic") -> dict:
+    """
+    연간 재무제표에서 핵심 지표의 연도별 추이를 추출.
+    반환: {"years": [...], "revenue": [...], "operating_income": [...], "net_income": [...], "roe": [...], "debt_ratio": [...]}
+    """
+    yahoo_symbol = to_yahoo_symbol(symbol, market)
+    ticker = yf.Ticker(yahoo_symbol)
+
+    result = {"years": [], "revenue": [], "operating_income": [], "net_income": [], "roe": [], "debt_ratio": [], "eps": []}
+
+    try:
+        fin = ticker.financials  # 연간 손익계산서
+        bs = ticker.balance_sheet  # 연간 재무상태표
+        cf = ticker.cashflow  # 연간 현금흐름
+
+        if fin is None or fin.empty:
+            return result
+
+        years = [str(c.year) for c in fin.columns]
+        result["years"] = years
+
+        def _get_row(df, keywords):
+            for kw in keywords:
+                for idx in df.index:
+                    if kw.lower() in str(idx).lower():
+                        return df.loc[idx].tolist()
+            return [None] * len(df.columns)
+
+        # 매출
+        rev = _get_row(fin, ["Total Revenue", "Operating Revenue"])
+        result["revenue"] = [round(v / 1e8, 1) if v else None for v in rev]  # 억원 단위
+
+        # 영업이익
+        op = _get_row(fin, ["Operating Income", "EBIT"])
+        result["operating_income"] = [round(v / 1e8, 1) if v else None for v in op]
+
+        # 순이익
+        ni = _get_row(fin, ["Net Income", "Net Income Common"])
+        result["net_income"] = [round(v / 1e8, 1) if v else None for v in ni]
+
+        # ROE = 순이익 / 자본
+        if bs is not None and not bs.empty:
+            equity = _get_row(bs, ["Stockholders Equity", "Total Equity"])
+            roe_vals = []
+            for n, e in zip(ni, equity):
+                if n and e and e != 0:
+                    roe_vals.append(round(n / e * 100, 1))
+                else:
+                    roe_vals.append(None)
+            result["roe"] = roe_vals
+
+            # 부채비율 = 부채 / 자본 * 100
+            debt = _get_row(bs, ["Total Debt", "Long Term Debt"])
+            dr_vals = []
+            for d, e in zip(debt, equity):
+                if d and e and e != 0:
+                    dr_vals.append(round(d / e * 100, 1))
+                else:
+                    dr_vals.append(None)
+            result["debt_ratio"] = dr_vals
+
+        # EPS
+        eps = _get_row(fin, ["Diluted EPS", "Basic EPS"])
+        result["eps"] = [round(v, 0) if v else None for v in eps]
+
+    except Exception:
+        pass
+
+    return result

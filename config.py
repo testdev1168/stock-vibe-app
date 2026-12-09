@@ -50,3 +50,7 @@ BRIEFING_CUTOFF_HOUR = 11
 def is_api_key_configured() -> bool:
     """Mistral API 키가 설정되어 있는지 확인"""
     return bool(MISTRAL_API_KEY and MISTRAL_API_KEY.strip())
+
+# yfinance 404 오류 로그 숨기기 (존재하지 않는 티커 등)
+import logging
+logging.getLogger('yfinance').setLevel(logging.CRITICAL)
