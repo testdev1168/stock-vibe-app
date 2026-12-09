@@ -15,3 +15,4 @@ venv/
 # Streamlit
 .streamlit/secrets.toml
 data/portfolio/
+data/rag_index/

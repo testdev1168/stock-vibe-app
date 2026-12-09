@@ -4,3 +4,5 @@ python-dotenv>=1.0.0
 requests>=2.31.0
 yfinance>=0.2.40
 feedparser>=6.0.10
+sentence-transformers>=2.2.2
+faiss-cpu>=1.7.4

@@ -436,7 +436,10 @@ def render_chat_tab():
             with st.spinner("버핏이 생각 중..."):
                 try:
                     from services.buffett_principles import get_buffett_prompt_section, BUFFETT_AI_SYSTEM_CONTEXT
-                    full_prompt = get_buffett_prompt_section() + chr(10) + chr(10) + "사용자 질문: " + prompt + chr(10) + chr(10) + "위 버핏 6대원칙을 바탕으로 답변하세요. 한국어로만 답하세요."
+                    from services.rag_service import get_rag_context
+                    rag_context = get_rag_context(prompt)
+                    rag_section = ("\n\n" + rag_context) if rag_context else ""
+                    full_prompt = get_buffett_prompt_section() + rag_section + chr(10) + chr(10) + "사용자 질문: " + prompt + chr(10) + chr(10) + "위 버핏 6대원칙과 주주서한 원문抜粋을 바탕으로 답변하세요. 한국어로만 답하세요."
                     answer = mistral_service._sanitize_korean_text(mistral_service._call_mistral(full_prompt, system=BUFFETT_AI_SYSTEM_CONTEXT)).strip()
                 except Exception as e:
                     from services.buffett_principles import BUFFETT_PRINCIPLES
