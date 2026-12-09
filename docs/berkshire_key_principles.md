@@ -1,107 +1,124 @@
-# 버크셔 해서웨이 주주서한 핵심 principles 정리 (1977-2024)
+# 버크셔 해서웨이 주주서한 핵심원칙 대 full 정리 (1977-2024)
 
-원본: `Berkshire-Hathaway-Letters-to-Shareholders-to2024.md` (프로젝트 루트)
-워伦 버핏이 직접 작성한 연차 서한에서 발췌한 핵심 투자 철학
-
----
-
-## 1. ⏳ 장기 가치 투자 (Long-term Value Investing)
-
-> "We want the business to be (1) one that we can understand, (2) **with favorable long-term prospects**, (3) operated by honest and competent people, and (4) available at a very attractive price."
-> — 1977년 서한
-
-> "We ordinarily make no attempt to buy equities for anticipated favorable stock price behavior in the short term. In fact, if their business experience continues to satisfy us, **we welcome lower market prices of stocks we own as an opportunity to acquire even more of a good thing at a better price.**"
-> — 1977년 서한
-
-> "successfully forecasting short term stock price movements is something we think neither we nor anyone else can do. **In the longer run, however, we feel that many of our major equity holdings are going to be worth considerably more money than we paid.**"
-> — 1978년 서한
-
-**핵심**: 단기 주가 예측은 불가능. 장기적으로優良 기업의 가치는 상승한다.
+원본: `../Berkshire-Hathaway-Letters-to-Shareholders-to2024.md` (2.8MB, 20,681줄)
+워렌 버핏 연차 서한에서 발췌한 투자 철학, 정신, 명언
 
 ---
 
-## 2. 🏰 경제적 해자 (Economic Moat / Franchise)
+## 📌 6대 핵심 투자원칙
 
-> "The difference between GEICO's costs and those of its competitors is **a kind of moat that protects a valuable and much-sought-after business castle.** No one understands this moat-around-the-castle concept better than Bill Snyder... He continually widens the moat by driving down costs still more, thereby defending and strengthening the **economic franchise**."
-> — 1986년 서한
+### 1. ⏳ 장기 가치 투자 (Long-term Value)
+> "We want the business to be (1) one that we can understand, (2) **with favorable long-term prospects**, (3) operated by honest and competent people, and (4) available at a very attractive price." (1977)
+> "In the longer run, we feel that many of our major equity holdings are going to be **worth considerably more money than we paid**." (1978)
+> "We welcome lower market prices of stocks we own as an opportunity to **acquire even more of a good thing at a better price**." (1977)
 
-> "An **economic franchise** arises from a product or service that: (1) is needed or desired; (2) is thought by its customers to have **no close substitute**; and (3) is **not subject to price regulation**. The existence of all three conditions will be demonstrated by a company's ability to regularly price its product or service aggressively and thereby to earn **high rates of return on capital**."
-> — 1991년 서한
+### 2. 🏰 경제적 해자 (Economic Moat / Franchise)
+> "A kind of **moat that protects a valuable business castle**... He continually widens the moat by driving down costs, thereby strengthening the economic franchise." (1986, GEICO)
+> "An **economic franchise** arises from a product that: (1) is needed or desired; (2) has **no close substitute**; (3) is not subject to price regulation." (1991)
+> "**A business that constantly encounters major change also encounters many chances for major error.** ... economic terrain forever shifting is ground on which it is difficult to build a fortress-like business franchise." (1987)
+> "Consumer franchises are a prime source of economic Goodwill. Other sources: governmental franchises (TV stations), and **enduring position as the low-cost producer**." (1983)
 
-> "**a business that constantly encounters major change also encounters many chances for major error.** Furthermore, economic terrain that is forever shifting violently is ground on which it is difficult to build a fortress-like business franchise. **Such a franchise is usually the key to sustained high returns.**"
-> — 1987년 서한
+### 3. 🛡️ 재무 건전성 (Financial Soundness)
+> "The primary test of managerial performance is a **high earnings rate on equity capital without undue leverage**." (1979)
+> "We plan to operate with **debt that is moderate in size and properly structured**, and with an abundance of capital strength." (1984)
+> "**Really good businesses usually don't need to borrow.**" (1987, Fortune 25 분석)
 
-> "Consumer franchises are a prime source of economic Goodwill. Other sources include governmental franchises not subject to profit regulation, such as television stations, and **an enduring position as the low cost producer in an industry.**"
-> — 1983년 서한
+### 4. 🦁 역발상 투자 (Contrarian)
+> "We simply attempt to **be fearful when others are greedy and to be greedy only when others are fearful**." (1986)
+> "**Excitement and expenses are their enemies.** Be fearful when others are greedy, and greedy only when others are fearful." (2004)
+> "Be fearful when others are greedy, and be greedy when others are fearful." (2008)
 
-**핵심**: 프랜차이즈(해자)의 3가지 조건 - (1) 必需/원함 (2) 대체불가 (3) 가격규제 없음. 해자는 불황에도 수익성을 지킨다.
+### 5. 🧠 이해 가능한 범위 (Circle of Competence)
+> "We want the business to be **one that we can understand**." (1977, 1980)
 
----
-
-## 3. 🛡️ 재무 건전성 (Financial Soundness)
-
-> "The primary test of managerial economic performance is the achievement of **a high earnings rate on equity capital employed (without undue leverage, accounting gimmickry, etc.)**"
-> — 1979년 서한
-
-> "We have achieved this result while utilizing **a low amount of leverage** (both financial leverage measured by debt to equity, and operating leverage measured by premium volume to capital funds of our insurance business)"
-> — 1980년 서한
-
-> "Under all circumstances we plan to operate with plenty of liquidity, with **debt that is moderate in size and properly structured**, and with an abundance of capital strength. Our return on equity is penalized somewhat by this conservative approach, **but it is the only one with which we feel comfortable.**"
-> — 1984년 서한
-
-> "Really good businesses **usually don't need to borrow.**"
-> — 1987년 서한 (Fortune 25대 기업 분석)
-
-**핵심**: 낮은 부채, 높은 ROE, 풍부한 유동성.優良 기업은 빚질 필요가 없다.
+### 6. 💰 가격과 가치 (Price vs Value)
+> "**Price is what you give, value is what you get.**" (1983, See's Candy)
+> "If a fine business is selling for far less than **intrinsic value**, what more profitable utilization of capital can there be than significant enlargement of owners' interests at that bargain price?" (1982, 자사주 매입)
 
 ---
 
-## 4. 🦁 역발상 투자 (Contrarian Investing)
+## 🎭 Mr. Market과 시장 철학
 
-> "Our goal is more modest: we simply attempt to **be fearful when others are greedy and to be greedy only when others are fearful.**"
-> — 1986년 서한
+> "The market aberrations produced by them will be equally unpredictable... **we never try to anticipate** the arrival or departure of either disease." (1986)
+> "**Successfully forecasting short-term stock price movements is something we think neither we nor anyone else can do.**" (1978)
+> "Short-term forecasts of stock or bond prices are useless. The forecasts may tell you a great deal about the forecaster; **they tell you nothing about the future**." (1980)
+> "We are optimistic about long-term return... **In the longer run**, many of our holdings are going to be worth considerably more than we paid." (1978)
 
-> "Investors should remember that **excitement and expenses are their enemies.** And if they insist on trying to time their participation in equities, they should try to **be fearful when others are greedy and greedy only when others are fearful.**"
-> — 2004년 서한
-
-> "Our behavior here parallels that which we employ in financial markets: **Be fearful when others are greedy, and be greedy when others are fearful.**"
-> — 2008년 서한
-
-**핵심**: 시장이 탐욕적일 때 공포를, 공포스러울 때 탐욕을. 단기 타이밍은 포기하되, 극단적 심리 구간에서 역으로行动.
+### 시장狂に流されない 심性 (Temperament)
+> "Investors should remember that **excitement and expenses are their enemies**." (2004)
+> "If they insist on trying to time their participation, they should try to be fearful when others are greedy and greedy only when others are fearful." (2004)
 
 ---
 
-## 5. 🧠 이해 가능한 비즈니스 (Circle of Competence)
+## 🏢 매니저選別 철학 (Management)
 
-> "We want the business to be **(1) one that we can understand**, (2) with favorable long-term prospects, (3) operated by honest and competent people, and (4) available at a very attractive price."
-> — 1977년 서한
-
-> "We get excited enough to commit a big percentage of insurance company net worth to equities only when we find **(1) businesses we can understand**, (2) with favorable long-term prospects, (3) operated by honest and competent people, and (4) priced very attractively."
-> — 1980년 서한
-
-**핵심**: Morgenstern принцип - 이해할 수 있는範囲(Competence Circle) 내에서만 투자.
+> "We are very fortunate to have the group of managers that are associated with us... **the nature of the insurance business magnifies the effect which individual managers have on company performance**." (1977)
+> "**When a management with a reputation for brilliance tackles a business with a reputation for poor fundamental economics, it is the reputation of the business that remains intact.**" (1980, turnaround 환상)
+> "We have placed much trust in them - and their achievements have far exceeded that trust." (1979)
+> "Our managers have produced extraordinary results by doing rather ordinary things - **but doing them exceptionally well**." (1987)
 
 ---
 
-## 6. 💰 가격과 가치 (Price vs Value)
+## 🔄 실수 인정과 학습 (Mistakes)
 
-> "In candy, as in stocks, **price and value can differ; price is what you give, value is what you get.**"
-> — 1983년 서한 (See's Candy)
-
-> "bargains in business ownership, which simply are not available directly through corporate acquisition, can be obtained indirectly through stock ownership. **When prices are appropriate**, we are willing to take very large positions... with the expectation that excellent business results by corporations will translate over the long term into correspondingly excellent market value."
-> — 1977년 서한
-
-**핵심**: 가격(Price)은 지불하는 것, 가치(Value)는 얻는 것.適正価格에서만 매수.
+> "**Turnarounds seldom turn**, and the same energies and talent are much better employed in a good business purchased at a fair price than in a poor business purchased at a bargain price." (1981, Waumbec)
+> "Mistakes of the first twenty-five years (condensed version)" — 2001년 서한에서 25년간 실수 총정리
 
 ---
 
-## 프로젝트 적용 현황
+## 🍬 투자 사례별 교훈
 
-| 원칙 | 주주서한 근거 | 프로젝트 적용 위치 |
-|------|------------|----------------|
-| 장기 가치 투자 | 1977~1978년 서한 "favorable long-term prospects" | `buffett_principles.py` - long_term_value 평가, AI 프롬프트 |
-| 경제적 해자 | 1986년 "moat-around-the-castle", 1991년 "economic franchise" 3요건 | `buffett_principles.py` - economic_moat 평가 (ROE/PER 기반) |
-| 재무 건전성 | 1979~1984년 "low leverage", "debt moderate in size" | `buffett_principles.py` - financial_soundness 평가 (부채비율/현금흐름) |
-| 역발상 투자 | 1986/2004/2008년 "be fearful when others are greedy" | `buffett_principles.py` - contrarian 평가 (단기 등락률/52주 위치) |
-| 이해 가능範囲 | 1977/1980년 "one that we can understand" | AI 프롬프트에 반영 (섹터/산업 분석 중시) |
-| 가격 vs 가치 | 1983년 "price is what you give, value is what you get" | PER 기반 평가에 반영 |
+### See's Candy (1972년 인수)
+> "The business possesses a **valuable and solid consumer franchise** and a manager equally valuable." (1983)
+> "In candy, as in stocks, **price and value can differ**." (1983)
+
+### GEICO
+> "GEICO's cost advantage is a **moat around the castle**. Bill Snyder continually widens the moat by driving down costs." (1986)
+
+### 코카콜라
+> "When Coca-Cola uses retained earnings to repurchase shares, the company increases our ownership in **what I regard to be the most valuable franchise in the world**." (1991)
+
+### 워싱턴 포스트
+> "Papers with unusually high penetration in their geographical area are **exceptionally efficient buys for retailers**... The strength of the News' franchise." (1983)
+
+---
+
+## 🏦 страхование과 Float 철학
+
+> "Insurance companies offer standardized policies which can be copied by anyone. **Their only products are promises**." (1977)
+> "Reinsurance generates **unusually high funds for investment** as a percentage of premium volume." (1977)
+> "Our financial strength could become **an operational asset of immense value**." (1982)
+
+---
+
+## 🚫 하지 말아야 할 것
+
+> "We never expect to run these companies, but we do expect to profit from them." (지배가 아닌 소수지분 투자) (1977)
+> "**A disproportionate number of great business fortunes during inflationary years arose from ownership of operations with intangibles of lasting value** with relatively minor tangible asset requirements." (1983)
+> "Beware of 'dividends' that can be paid out only if someone promises to replace the capital distributed." (1984)
+
+---
+
+## 💎 버핏 명언 (원문 발췌)
+
+| 연도 | 명언 |
+|------|------|
+| 1977 | "We want the business to be one we can understand, with favorable long-term prospects, operated by honest and competent people, and available at a very attractive price." |
+| 1980 | "When a management with a reputation for brilliance tackles a business with poor economics, it is the business's reputation that remains intact." |
+| 1983 | "In candy, as in stocks, price and value can differ; price is what you give, value is what you get." |
+| 1986 | "Be fearful when others are greedy, and greedy only when others are fearful." |
+| 1986 | "A moat around the castle... continually widened by driving down costs." |
+| 1991 | "An economic franchise: needed/desired, no close substitute, not price-regulated." |
+| 2004 | "Excitement and expenses are investors' enemies." |
+
+---
+
+## 📊 프로젝트 적용 현황
+
+| 원칙 | 주주서한 근거 | 프로젝트 적용 |
+|------|------------|------------|
+| 6대원칙 | 위 인용구들 | `services/buffett_principles.py` BUFFETT_PRINCIPLES + key_quotes |
+| AI 분석 | get_buffett_prompt_section() | AI 프롬프트에 인용구 포함 |
+| 데이터 평가 | evaluate_buffett_principles() | 6원칙 0-100점評価 |
+| 분할 진입가 | calculate_buffett_entry_prices() | 3단계 진입가 + 손절/목표 |
+| TOP 10 | rank_stocks_by_buffett() | 필터+랭킹+추천이유 |
